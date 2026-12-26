@@ -83,3 +83,4 @@ mensaje claro.
 ## Despliegue
 
 GitHub Actions + VPS con pm2 y nginx: ver [`deploy/README.md`](deploy/README.md).
+# admin-tienda-ana
