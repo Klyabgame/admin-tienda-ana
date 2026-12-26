@@ -20,6 +20,12 @@ Consume la API Spring Boot (`/api/v1`). Requiere **Node ≥ 22.22.3** (`nvm use 
    El puerto es 4201 para no chocar con el sitio público (`ng serve` en 4200), que es de donde se cargan las imágenes
    relativas del catálogo (`environment.publicSiteUrl`). Si no lo levantas, las miniaturas aparecerán rotas.
 3. En el backend, `CORS_ALLOWED_ORIGINS` debe incluir `http://localhost:4201`.
+4. Para subir imágenes, el backend necesita la variable `STORAGE_API_KEY` (la clave de StoneStorage vive solo ahí). Sin ella
+   `POST /admin/images` responde `503` y el panel muestra "El servicio de imágenes no está disponible". El resto del panel
+   funciona igual.
+5. Abre `http://localhost:4201` e inicia sesión con un usuario ADMIN (el primero lo crea el backend; ver [Roles](#roles)).
+
+Si `ng` falla con "requires a minimum Node.js version", ejecuta `nvm use 22` y vuelve a intentarlo.
 
 ## Comandos
 
@@ -73,7 +79,10 @@ mensaje claro.
 - **Lecturas con la API pública**, escrituras con `/admin/*`. El dashboard y el conteo de productos por categoría recorren
   `pagina` con `tamanio=50`; con catálogos muy grandes convendría un endpoint de estadísticas.
 - **Categoría en el formulario**: el cuerpo de `POST/PUT /admin/products` envía `categoryId` (id de la categoría).
-- **Imágenes**: no hay subida; se escriben rutas relativas (`/images/…`, resueltas contra `publicSiteUrl`) o `https://`.
+- **Imágenes**: el formulario de producto sube archivos JPEG/PNG (máx. 10 MB, hasta 10 por producto) a `POST /admin/images`,
+  de una en una, y añade la `url` devuelta a la lista; el producto solo se guarda al pulsar "Guardar". Un archivo subido y no
+  guardado queda huérfano en el servicio (no hay borrado). El cliente no redimensiona ni comprime: lo hace el backend. Sigue
+  siendo posible pegar rutas relativas (`/images/…`, resueltas contra `publicSiteUrl`) o URLs `https://` con "Agregar por URL".
 - **Stock bajo**: ≤ 3 (`LOW_STOCK_THRESHOLD`). En el dashboard "Stock bajo" no incluye agotados (hay tarjeta propia), pero la lista
   "Stock bajo o agotado" sí.
 - **Usuarios**: no hay endpoint para listarlos, así que la pantalla solo registra y confirma. Del medidor de contraseña solo la
@@ -83,4 +92,5 @@ mensaje claro.
 ## Despliegue
 
 GitHub Actions + VPS con pm2 y nginx: ver [`deploy/README.md`](deploy/README.md).
+
 # admin-tienda-ana

@@ -1,0 +1,376 @@
+<div class="mx-auto max-w-4xl">
+  <a class="text-primary text-sm" routerLink="/productos">← Productos</a>
+  <h2 class="mb-4 text-2xl font-medium">{{ isEdit() ? 'Editar producto' : 'Nuevo producto' }}</h2>
+
+  @if (existing.isLoading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando producto" />
+  }
+  @if (existing.error()) {
+    <app-state-message
+      icon="error"
+      tone="error"
+      title="No se pudo cargar el producto"
+      [message]="loadError()"
+    >
+      <button mat-stroked-button type="button" (click)="existing.reload()">Reintentar</button>
+    </app-state-message>
+  } @else if (!isEdit() || existing.hasValue()) {
+    <form class="flex flex-col gap-6" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <section class="grid gap-x-4 sm:grid-cols-2" aria-labelledby="general-title">
+        <h3 id="general-title" class="mb-2 text-lg font-medium sm:col-span-2">Datos generales</h3>
+
+        <mat-form-field class="sm:col-span-2">
+          <mat-label>Nombre</mat-label>
+          <input matInput formControlName="name" [attr.maxlength]="limits.name" />
+          @if (form.controls.name.hasError('required')) {
+            <mat-error>El nombre es obligatorio.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Slug</mat-label>
+          <input
+            matInput
+            formControlName="slug"
+            [attr.maxlength]="limits.slug"
+            (input)="onSlugInput($any($event.target).value)"
+          />
+          <mat-hint>Dirección del producto: minúsculas, números y guiones.</mat-hint>
+          @if (form.controls.slug.hasError('server')) {
+            <mat-error>{{ form.controls.slug.getError('server') }}</mat-error>
+          } @else if (form.controls.slug.hasError('required')) {
+            <mat-error>El slug es obligatorio.</mat-error>
+          } @else if (form.controls.slug.hasError('pattern')) {
+            <mat-error>Usa solo minúsculas, números y guiones simples.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Categoría</mat-label>
+          <mat-select formControlName="categoryId">
+            @for (category of categories.value() ?? []; track category.id) {
+              <mat-option [value]="category.id">{{ category.name }}</mat-option>
+            }
+          </mat-select>
+          @if (form.controls.categoryId.hasError('required')) {
+            <mat-error>Elige una categoría.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Precio (S/)</mat-label>
+          <input matInput type="number" inputmode="decimal" step="0.01" formControlName="price" />
+          @if (form.controls.price.hasError('required')) {
+            <mat-error>El precio es obligatorio.</mat-error>
+          } @else if (form.controls.price.hasError('min')) {
+            <mat-error>El precio no puede ser negativo.</mat-error>
+          } @else if (form.controls.price.hasError('max')) {
+            <mat-error>El precio máximo es 99 999 999,99.</mat-error>
+          } @else if (form.controls.price.invalid) {
+            <mat-error>Usa como máximo 2 decimales.</mat-error>
+          }
+        </mat-form-field>
+
+        <div class="flex items-center pb-4">
+          <mat-checkbox formControlName="featured">Producto destacado</mat-checkbox>
+        </div>
+
+        <mat-form-field class="sm:col-span-2">
+          <mat-label>Descripción</mat-label>
+          <textarea
+            matInput
+            rows="4"
+            formControlName="description"
+            [attr.maxlength]="limits.description"
+          ></textarea>
+          <mat-hint align="end"
+            >{{ form.controls.description.value.length }} / {{ limits.description }}</mat-hint
+          >
+        </mat-form-field>
+      </section>
+
+      <section aria-labelledby="images-title">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <h3 id="images-title" class="text-lg font-medium">Imágenes</h3>
+          <div class="flex gap-2">
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="remainingImageSlots <= 0"
+              (click)="addImage()"
+            >
+              <mat-icon fontIcon="link" />
+              Agregar por URL
+            </button>
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="remainingImageSlots <= 0"
+              (click)="fileInput.click()"
+            >
+              <mat-icon fontIcon="upload" />
+              Añadir imagen
+            </button>
+          </div>
+        </div>
+        <input
+          #fileInput
+          type="file"
+          class="hidden"
+          multiple
+          tabindex="-1"
+          [accept]="acceptedTypes"
+          (change)="onFilesSelected(fileInput)"
+        />
+        <div
+          role="button"
+          tabindex="0"
+          class="border-outline-variant mb-3 flex items-center justify-center rounded-xl border-2 border-dashed p-4 text-center text-sm"
+          [class.bg-surface-high]="dragging()"
+          [attr.aria-disabled]="remainingImageSlots <= 0"
+          aria-label="Zona para soltar imágenes. Pulsa Intro para elegir archivos"
+          (click)="fileInput.click()"
+          (keydown.enter)="fileInput.click()"
+          (keydown.space)="$event.preventDefault(); fileInput.click()"
+          (dragover)="onDragOver($event)"
+          (dragleave)="dragging.set(false)"
+          (drop)="onDrop($event)"
+        >
+          Arrastra imágenes JPEG o PNG aquí (máx. 10 MB cada una, {{ limits.images }} por producto).
+        </div>
+        <p class="sr-only" role="status" aria-live="polite">{{ liveMessage() }}</p>
+        @if (uploads().length > 0) {
+          <ul class="mb-3 flex flex-col gap-2">
+            @for (upload of uploads(); track upload.id) {
+              <li
+                class="bg-surface-low border-outline-variant flex items-center gap-2 rounded-xl border p-2"
+              >
+                <img
+                  [src]="upload.previewUrl"
+                  [alt]="'Vista previa de ' + upload.file.name"
+                  width="56"
+                  height="56"
+                  class="size-14 rounded object-cover"
+                />
+                <div class="min-w-0 flex-1 text-sm">
+                  <p class="truncate">{{ upload.file.name }}</p>
+                  @switch (upload.status) {
+                    @case ('uploading') {
+                      <p class="flex items-center gap-2">
+                        <mat-spinner diameter="16" aria-label="Subiendo" />
+                        Subiendo…
+                      </p>
+                    }
+                    @case ('queued') {
+                      <p class="text-on-surface-variant">En espera</p>
+                    }
+                    @case ('error') {
+                      <p class="text-error">{{ upload.message }}</p>
+                    }
+                  }
+                </div>
+                @if (upload.status === 'error') {
+                  <button mat-button type="button" (click)="retryUpload(upload.id)">
+                    Reintentar
+                  </button>
+                }
+                <button mat-button type="button" (click)="removeUpload(upload.id)">Quitar</button>
+              </li>
+            }
+          </ul>
+        }
+        <p class="text-on-surface-variant mb-2 text-sm">
+          También puedes pegar una ruta relativa que empiece con "/" o una URL https://. Arrastra
+          para reordenar. La primera es la principal.
+        </p>
+        <div cdkDropList class="flex flex-col gap-2" (cdkDropListDropped)="dropImage($event)">
+          @for (control of images.controls; track control; let i = $index) {
+            <div
+              cdkDrag
+              class="bg-surface-low border-outline-variant flex items-start gap-2 rounded-xl border p-2"
+            >
+              <button
+                mat-icon-button
+                type="button"
+                cdkDragHandle
+                class="cursor-grab"
+                aria-label="Arrastrar para reordenar"
+              >
+                <mat-icon fontIcon="drag_indicator" />
+              </button>
+              @if (previewUrl(control); as src) {
+                <img
+                  [src]="src"
+                  [alt]="'Vista previa de la imagen ' + (i + 1)"
+                  width="56"
+                  height="56"
+                  class="size-14 rounded object-cover"
+                />
+              } @else {
+                <div
+                  class="bg-surface-high flex size-14 shrink-0 items-center justify-center rounded"
+                >
+                  <mat-icon fontIcon="image" />
+                </div>
+              }
+              <mat-form-field class="flex-1" subscriptSizing="dynamic">
+                <mat-label>Imagen {{ i + 1 }}</mat-label>
+                <input matInput [formControl]="control" [attr.maxlength]="limits.imageUrl" />
+                @if (control.hasError('required')) {
+                  <mat-error>Ingresa la ruta o la URL.</mat-error>
+                } @else if (control.invalid) {
+                  <mat-error
+                    >Debe empezar con "/" (sin "//") o con https://, sin espacios.</mat-error
+                  >
+                }
+              </mat-form-field>
+              <div class="flex">
+                <button
+                  mat-icon-button
+                  type="button"
+                  [disabled]="i === 0"
+                  [attr.aria-label]="'Subir imagen ' + (i + 1)"
+                  (click)="moveImage(i, i - 1)"
+                >
+                  <mat-icon fontIcon="arrow_upward" />
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  [disabled]="i === images.length - 1"
+                  [attr.aria-label]="'Bajar imagen ' + (i + 1)"
+                  (click)="moveImage(i, i + 1)"
+                >
+                  <mat-icon fontIcon="arrow_downward" />
+                </button>
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="'Quitar imagen ' + (i + 1)"
+                  (click)="removeImage(i)"
+                >
+                  <mat-icon fontIcon="delete" />
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <section aria-labelledby="variants-title">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <h3 id="variants-title" class="text-lg font-medium">Variantes</h3>
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="variants.length >= limits.variants"
+            (click)="addVariant()"
+          >
+            <mat-icon fontIcon="add" />
+            Agregar variante
+          </button>
+        </div>
+        @if (variants.hasError('duplicateLabels')) {
+          <p class="text-error mb-2 text-sm" role="alert">
+            Las etiquetas de las variantes no pueden repetirse.
+          </p>
+        }
+        <div class="flex flex-col gap-3">
+          @for (group of variants.controls; track group; let i = $index) {
+            <div
+              class="bg-surface-low border-outline-variant grid items-start gap-x-3 rounded-xl border p-3 sm:grid-cols-2 lg:grid-cols-5"
+              [formGroup]="group"
+              role="group"
+              [attr.aria-label]="'Variante ' + (i + 1)"
+            >
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Tipo</mat-label>
+                <mat-select formControlName="kind">
+                  @for (kind of kinds; track kind.value) {
+                    <mat-option [value]="kind.value">{{ kind.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Etiqueta</mat-label>
+                <input matInput formControlName="label" [attr.maxlength]="limits.label" />
+                @if (group.controls.label.hasError('required')) {
+                  <mat-error>Obligatoria.</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Stock</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  step="1"
+                  formControlName="stock"
+                />
+                @if (group.controls.stock.invalid) {
+                  <mat-error>Entero mayor o igual a 0.</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field subscriptSizing="dynamic">
+                <mat-label>Ajuste de precio (S/)</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  inputmode="decimal"
+                  step="0.01"
+                  formControlName="priceDelta"
+                />
+                @if (group.controls.priceDelta.invalid) {
+                  <mat-error>Máximo 2 decimales.</mat-error>
+                }
+              </mat-form-field>
+              <div class="flex items-center justify-between gap-2 pt-2">
+                @if (isColor(group)) {
+                  <label class="flex items-center gap-2 text-sm">
+                    Color
+                    <input
+                      type="color"
+                      formControlName="colorHex"
+                      class="h-8 w-12 cursor-pointer"
+                    />
+                  </label>
+                } @else {
+                  <span></span>
+                }
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="'Quitar variante ' + (i + 1)"
+                  (click)="removeVariant(i)"
+                >
+                  <mat-icon fontIcon="delete" />
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <p class="text-on-surface-variant">
+              Sin variantes. El stock total es la suma de las variantes.
+            </p>
+          }
+        </div>
+      </section>
+
+      @if (formError(); as message) {
+        <p
+          class="bg-error-container text-on-error-container rounded-lg px-4 py-3 text-sm"
+          role="alert"
+        >
+          {{ message }}
+        </p>
+      }
+
+      <div class="flex justify-end gap-2">
+        <a mat-button routerLink="/productos">Cancelar</a>
+        <button mat-flat-button type="submit" [disabled]="saving() || uploading()">
+          {{ saving() ? 'Guardando…' : uploading() ? 'Subiendo imágenes…' : 'Guardar' }}
+        </button>
+      </div>
+    </form>
+  }
+</div>

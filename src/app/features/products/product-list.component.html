@@ -1,0 +1,138 @@
+<div class="mx-auto flex max-w-7xl flex-col gap-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-xl font-medium">Productos</h2>
+    <a mat-flat-button routerLink="/productos/nuevo">
+      <mat-icon fontIcon="add" />
+      Nuevo producto
+    </a>
+  </div>
+
+  <form
+    class="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-4"
+    role="search"
+    (submit)="$event.preventDefault()"
+  >
+    <mat-form-field class="lg:col-span-2">
+      <mat-label>Buscar producto</mat-label>
+      <mat-icon matPrefix fontIcon="search" />
+      <input matInput type="search" [formControl]="searchControl" autocomplete="off" />
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Categoría</mat-label>
+      <mat-select [value]="categoria() ?? null" (selectionChange)="setCategory($event.value)">
+        <mat-option [value]="null">Todas</mat-option>
+        @for (category of categories.value() ?? []; track category.id) {
+          <mat-option [value]="category.slug">{{ category.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field>
+      <mat-label>Ordenar por</mat-label>
+      <mat-select [value]="sort()" (selectionChange)="setSort($event.value)">
+        @for (option of sortOptions; track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </form>
+
+  <div class="border-outline-variant overflow-x-auto rounded-xl border">
+    @if (products.isLoading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando productos" />
+    }
+    @if (products.error()) {
+      <app-state-message
+        icon="error"
+        tone="error"
+        title="No se pudieron cargar los productos"
+        [message]="errorMessage()"
+      >
+        <button mat-stroked-button type="button" (click)="products.reload()">Reintentar</button>
+      </app-state-message>
+    } @else if (products.hasValue() && products.value().items.length === 0) {
+      <app-state-message
+        icon="inventory_2"
+        title="No hay productos"
+        [message]="hasFilters() ? 'Ningún producto coincide con los filtros.' : 'Crea el primero.'"
+      >
+        @if (hasFilters()) {
+          <button mat-stroked-button type="button" (click)="clearFilters()">Quitar filtros</button>
+        }
+      </app-state-message>
+    } @else if (products.hasValue()) {
+      <table mat-table [dataSource]="products.value().items" aria-label="Lista de productos">
+        <ng-container matColumnDef="image">
+          <th mat-header-cell *matHeaderCellDef><span class="sr-only">Imagen</span></th>
+          <td mat-cell *matCellDef="let product">
+            @if (thumbnail(product); as src) {
+              <img [src]="src" alt="" width="48" height="48" class="size-12 rounded object-cover" />
+            } @else {
+              <mat-icon class="text-on-surface-variant" fontIcon="image" />
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Nombre</th>
+          <td mat-cell *matCellDef="let product">
+            <a class="text-primary font-medium" [routerLink]="['/productos', product.slug]">
+              {{ product.name }}
+            </a>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="category">
+          <th mat-header-cell *matHeaderCellDef>Categoría</th>
+          <td mat-cell *matCellDef="let product">{{ product.category.name }}</td>
+        </ng-container>
+        <ng-container matColumnDef="price">
+          <th mat-header-cell *matHeaderCellDef>Precio</th>
+          <td mat-cell *matCellDef="let product">{{ product.price | penCurrency }}</td>
+        </ng-container>
+        <ng-container matColumnDef="stock">
+          <th mat-header-cell *matHeaderCellDef>Stock</th>
+          <td mat-cell *matCellDef="let product"><app-stock-chip [stock]="product.stock" /></td>
+        </ng-container>
+        <ng-container matColumnDef="featured">
+          <th mat-header-cell *matHeaderCellDef>Destacado</th>
+          <td mat-cell *matCellDef="let product">
+            @if (product.featured) {
+              <mat-icon class="text-tertiary" fontIcon="star" aria-label="Destacado" />
+            } @else {
+              <span class="sr-only">No</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef><span class="sr-only">Acciones</span></th>
+          <td mat-cell *matCellDef="let product" class="whitespace-nowrap">
+            <a
+              mat-icon-button
+              [routerLink]="['/productos', product.slug, 'editar']"
+              [attr.aria-label]="'Editar ' + product.name"
+            >
+              <mat-icon fontIcon="edit" />
+            </a>
+            <button
+              mat-icon-button
+              type="button"
+              [attr.aria-label]="'Eliminar ' + product.name"
+              (click)="remove(product)"
+            >
+              <mat-icon fontIcon="delete" />
+            </button>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+      <mat-paginator
+        [length]="products.value().total"
+        [pageIndex]="page() - 1"
+        [pageSize]="pageSize()"
+        [pageSizeOptions]="pageSizeOptions"
+        showFirstLastButtons
+        aria-label="Paginación de productos"
+        (page)="onPage($event)"
+      />
+    }
+  </div>
+</div>
