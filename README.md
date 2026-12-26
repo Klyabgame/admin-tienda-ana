@@ -1,59 +1,85 @@
-# TiendaAnaAdmin
+# Tienda Ana · Administración
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.2.
+Panel administrativo de la tienda (colonias, cremas y ropa; moneda PEN) para
+**https://admin.boutiqueana.com.pe**. Angular 22 (standalone, signals, `OnPush`) + Angular Material + Tailwind 4.
+Consume la API Spring Boot (`/api/v1`). Requiere **Node ≥ 22.22.3** (`nvm use 22`).
 
-## Development server
+## Arranque local
 
-To start a local development server, run:
+1. Backend (en su repositorio):
+   ```bash
+   docker compose up -d --wait
+   ./mvnw spring-boot:run
+   ```
+   La API queda en `http://localhost:8080/api/v1`.
+2. Panel:
+   ```bash
+   npm ci
+   npm start        # http://localhost:4201
+   ```
+   El puerto es 4201 para no chocar con el sitio público (`ng serve` en 4200), que es de donde se cargan las imágenes
+   relativas del catálogo (`environment.publicSiteUrl`). Si no lo levantas, las miniaturas aparecerán rotas.
+3. En el backend, `CORS_ALLOWED_ORIGINS` debe incluir `http://localhost:4201`.
 
-```bash
-ng serve
-```
+## Comandos
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+| Comando                                                    | Qué hace                                                    |
+| ---------------------------------------------------------- | ----------------------------------------------------------- |
+| `npm start`                                                | servidor de desarrollo (usa `environment.development.ts`)   |
+| `npm run lint` · `npm run format:check` · `npm run format` | ESLint / Prettier                                           |
+| `npm test`                                                 | Vitest (`ng test`); `-- --watch=false` para una sola pasada |
+| `npm run build`                                            | build de producción en `dist/tienda-ana-admin`              |
 
-## Code scaffolding
+## Environments
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+`src/environments/environment.ts` (producción) y `environment.development.ts` (reemplazo en el build de desarrollo):
 
-```bash
-ng generate component component-name
-```
+| Campo           | Dev                                     | Prod                                             |
+| --------------- | --------------------------------------- | ------------------------------------------------ |
+| `apiBaseUrl`    | `http://localhost:8080/api/v1`          | `https://api.boutiqueana.com.pe/api/v1`          |
+| `healthUrl`     | `http://localhost:8080/actuator/health` | `https://api.boutiqueana.com.pe/actuator/health` |
+| `swaggerUrl`    | `http://localhost:8080/swagger-ui.html` | `null` (el enlace no se muestra)                 |
+| `publicSiteUrl` | `http://localhost:4200`                 | `https://boutiqueana.com.pe`                     |
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+## Roles
 
-```bash
-ng generate --help
-```
+El primer usuario es ADMIN. No hay registro público: las cuentas se crean desde **Usuarios → Registrar usuario**.
 
-## Building
+| Sección                                              | ADMIN |                   EDITOR                    |
+| ---------------------------------------------------- | :---: | :-----------------------------------------: |
+| Dashboard, Productos, Categorías, Estado del sistema |   ✔   |                      ✔                      |
+| Usuarios → Registrar usuario                         |   ✔   | ✘ (no aparece en el menú; la ruta redirige) |
 
-To build the project run:
+El login nunca revela si falló el correo o la contraseña. Si un EDITOR llegara a recibir un 403 al registrar, se muestra un
+mensaje claro.
 
-```bash
-ng build
-```
+## Estructura (`src/app`)
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+- `core/` — sin UI de negocio: `auth/` (servicio, interceptor con refresco, guards), `api/` (cliente del catálogo, admin y
+  salud), `models/`, `http/api-error.ts` (problem+json → mensajes y errores por campo), `ui/` (snackbar, diálogo de
+  confirmación, guard de cambios sin guardar), `theme/`, `testing/` (fixtures de tests).
+- `layout/shell` — sidenav colapsable (drawer en móvil), toolbar, menú de usuario y tema claro/oscuro.
+- `features/` — páginas lazy: `login`, `dashboard`, `products` (lista, detalle, formulario), `categories`, `users`, `system`.
+- `shared/` — pipes (`penCurrency`, `localeDateTime`), chip de stock, estado vacío/error y utilidades (slug, validadores,
+  fortaleza de contraseña, URL de imágenes).
 
-## Running unit tests
+## Decisiones y supuestos
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+- **Sin SSR real**: todas las rutas usan `RenderMode.Client` porque el panel depende de la sesión del navegador. Express solo
+  sirve los estáticos (de ahí el despliegue con pm2).
+- **Sesión**: `accessToken` y `refreshToken` en `localStorage` (clave `ana-admin-session`). Ante un 401 se renueva una sola vez
+  (petición compartida, porque el refresh token es de un solo uso) y se reintenta; si falla, se cierra la sesión y se vuelve a
+  `/login`. Con dos pestañas abiertas, una renovación en una invalida el refresh token de la otra, y la segunda volverá al login.
+- **Lecturas con la API pública**, escrituras con `/admin/*`. El dashboard y el conteo de productos por categoría recorren
+  `pagina` con `tamanio=50`; con catálogos muy grandes convendría un endpoint de estadísticas.
+- **Categoría en el formulario**: el cuerpo de `POST/PUT /admin/products` envía `categoryId` (id de la categoría).
+- **Imágenes**: no hay subida; se escriben rutas relativas (`/images/…`, resueltas contra `publicSiteUrl`) o `https://`.
+- **Stock bajo**: ≤ 3 (`LOW_STOCK_THRESHOLD`). En el dashboard "Stock bajo" no incluye agotados (hay tarjeta propia), pero la lista
+  "Stock bajo o agotado" sí.
+- **Usuarios**: no hay endpoint para listarlos, así que la pantalla solo registra y confirma. Del medidor de contraseña solo la
+  longitud (10–72) es obligatoria; el resto son recomendaciones.
+- **Puerto de desarrollo 4201** (`angular.json`), distinto del sitio público.
 
-```bash
-ng test
-```
+## Despliegue
 
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+GitHub Actions + VPS con pm2 y nginx: ver [`deploy/README.md`](deploy/README.md).
