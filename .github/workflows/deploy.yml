@@ -87,7 +87,7 @@ jobs:
             # Conserva las 3 últimas y nunca borra la activa
             cd releases
             ACTIVE="$(basename "$(readlink -f ../current)")"
-            ls -1t | tail -n +4 | grep -vxF "$ACTIVE" | xargs -r rm -rf --
+            ls -1t | tail -n +4 | { grep -vxF "$ACTIVE" || true; } | xargs -r rm -rf --
             echo "Release $RELEASE activa"
             exit 0
           fi
